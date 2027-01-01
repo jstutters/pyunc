@@ -24,19 +24,22 @@ def _or_default(value, name, default):
 
 def _slice_positions(header, iop):
     """Get the position of the first slice and the step from one slice to the next."""
-    positions = [s.dicom.get('Image Position (Patient)') for s in header.slices]
-    if len(positions) > 1 and positions[0] and positions[-1]:
-        T1 = np.array([positions[0]]).T
-        Tn = np.array([positions[-1]]).T
-        return T1, (T1 - Tn) / (1 - len(positions))
-    # the slice headers are not enough, use the values for the whole image
-    print(
-        'Not enough slice positions in header, using row x column as the slice direction.',
-        file=sys.stderr
+    positions = [s.dicom.get('Image Position (Patient)') for s in header.slices] or [None]
+    T1 = positions[0] or _or_default(
+        header.image_position_patient_coordinates, 'image position', [0, 0, 0]
     )
-    T1 = _or_default(header.image_position_patient_coordinates, 'image position', [0, 0, 0])
-    dz = _or_default(header.pixel_z_size, 'pixel_z_size', 1.0)
-    return np.array([T1]).T, np.array([np.cross(iop[0:3], iop[3:6])]).T * dz
+    T1 = np.array([T1]).T
+    dz = header.pixel_z_size
+    if len(positions) > 1 and positions[0] and positions[-1]:
+        Tn = np.array([positions[-1]]).T
+        k = (T1 - Tn) / (1 - len(positions))
+        # the default orientation may not fit this direction, only the length is used then
+        if k.any() and header.image_orientation_patient_coordinates is not None:
+            return T1, k
+        dz = np.linalg.norm(k) or dz
+    print('No usable slice direction in header, using row x column.', file=sys.stderr)
+    dz = _or_default(dz, 'pixel_z_size', 1.0)
+    return T1, np.array([np.cross(iop[0:3], iop[3:6])]).T * dz
 
 
 def dcm_affine(unc, flip_lr=False):

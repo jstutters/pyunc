@@ -1,9 +1,13 @@
 """UNC conversion tests."""
 
 import numpy as np
+import pytest
 from pyunc.conversion import unc_to_nifti
 from pyunc.header import UNCHeader
 from fixtures import flair, no_info, no_slice_headers, spine, t13d, pdt2
+
+
+POSITION = '<0x0020, 0x0032> Decimal String, REL Image Position (Patient)={0}\\{1}\\{2}'
 
 
 def test_2d_conversion(spine):
@@ -59,7 +63,7 @@ def test_conversion_without_slice_headers(no_slice_headers, capsys):
     ])
     nii = unc_to_nifti(no_slice_headers)
     assert np.allclose(nii.get_qform(), expected_qform, atol=1e-4)
-    assert 'using row x column as the slice direction' in capsys.readouterr()[1]
+    assert 'No usable slice direction in header' in capsys.readouterr()[1]
 
 
 def test_conversion_without_info(no_info, capsys):
@@ -80,3 +84,41 @@ def test_conversion_without_geometry(spine):
     nii = unc_to_nifti(spine)
     assert nii.shape == (224, 224, 23)
     assert np.allclose(nii.header.get_zooms(), 1)
+
+
+@pytest.mark.parametrize('step, dz', [
+    ([5, 0, 0], 5),
+    ([0, 5, 0], 5),
+    ([3, 0, 4], 5),
+    ([0, 0, 0], 1),
+])
+def test_conversion_without_orientation(spine, step, dz):
+    # axial slices, whatever the direction of the positions is
+    positions = [POSITION.format(*[i * s for s in step]) for i in range(23)]
+    spine.header = UNCHeader('comment=spine', positions)
+    expected_qform = np.array([
+        [-1, 0, 0, 0],
+        [0, 1, 0, -223],
+        [0, 0, dz, 0],
+        [0, 0, 0, 1]
+    ])
+    nii = unc_to_nifti(spine)
+    assert np.allclose(nii.get_qform(), expected_qform)
+
+
+def test_conversion_slices_at_same_position(spine):
+    general = 'Image_Orientation_Patient_Coordinates=1\\0\\0\\0\\1\\0\npixel_z_size=3.3'
+    spine.header = UNCHeader(general, [POSITION.format(1, 2, 3)] * 23)
+    nii = unc_to_nifti(spine)
+    assert np.allclose(nii.header.get_zooms(), [1, 1, 3.3])
+
+
+@pytest.mark.parametrize('slice_info', [
+    [POSITION.format(1, 2, 3)],
+    [POSITION.format(1, 2, 3), 'comment=no position'],
+])
+def test_conversion_first_slice_position(spine, slice_info):
+    # the general position is a different one
+    spine.header = UNCHeader('Image_Position_Patient_Coordinates=100\\100\\100', slice_info)
+    nii = unc_to_nifti(spine)
+    assert np.allclose(nii.affine[0:3, 3], [-1, -225, 3])
