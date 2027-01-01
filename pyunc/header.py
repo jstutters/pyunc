@@ -144,6 +144,9 @@ class UNCHeader(Header):
     def __init__(self, info, slice_info):
         super(UNCHeader, self).__init__()
         self.dicom = {}
+        self.pixel_x_size = None
+        self.pixel_y_size = None
+        self.pixel_z_size = None
         actions = {
             'Patient_Name=': partial(
                 self._parse_equals,
@@ -191,6 +194,10 @@ class UNCHeader(Header):
                 self._parse_equals,
                 'pixel_y_size', float
             ),
+            'pixel_z_size=': partial(
+                self._parse_equals,
+                'pixel_z_size', float
+            ),
             'Intensity_Rescale_Units=': partial(
                 self._parse_equals,
                 'intensity_rescale_units', str
@@ -222,6 +229,8 @@ class UNCHeader(Header):
         self.slices = []
         for sl in slice_info:
             self.slices.append(SliceHeader(sl))
+        if not self.slices:
+            return
         if self.slices[0].slice_location is not None:
             self.slices.sort(key=lambda s: s.slice_location)
         elif self.slices[0].dicom.get('Instance Number') is not None:
@@ -236,5 +245,18 @@ class UNCHeader(Header):
             return self._image_orientation_patient_coordinates
         elif 'Image Orientation (Patient)' in self.dicom:
             return self.dicom['Image Orientation (Patient)']
+        elif self.slices:
+            return self.slices[0].dicom.get('Image Orientation (Patient)')
         else:
-            return self.slices[0].dicom['Image Orientation (Patient)']
+            return None
+
+    @property
+    def image_position_patient_coordinates(self):
+        if self._image_position_patient_coordinates is not None:
+            return self._image_position_patient_coordinates
+        elif 'Image Position (Patient)' in self.dicom:
+            return self.dicom['Image Position (Patient)']
+        elif self.slices:
+            return self.slices[0].dicom.get('Image Position (Patient)')
+        else:
+            return None

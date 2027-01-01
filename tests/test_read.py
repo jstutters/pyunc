@@ -2,7 +2,7 @@
 
 import numpy as np
 import pytest
-from fixtures import pdt2, pdt2_byte, pdt2_signed_int, t13d
+from fixtures import no_info, no_slice_headers, pdt2, pdt2_byte, pdt2_signed_int, t13d
 
 
 def test_title(pdt2):
@@ -55,3 +55,16 @@ def test_pixels(pdt2, pdt2_byte, pdt2_signed_int, t13d):
     assert np.sum(pdt2.pixels > 0) == 941001
     assert t13d.pixels.shape == (180, 256, 256)
     assert np.sum(t13d.pixels > 0) == 283593
+
+
+def test_no_info(no_info):
+    assert no_info.info == []
+    assert no_info.header.slices == []
+    assert no_info.num_echoes == 1
+    assert no_info.pixels.shape == (23, 224, 224)
+
+
+def test_no_slice_headers(no_slice_headers):
+    assert no_slice_headers.header.patient_name == 'Anonymous'
+    assert no_slice_headers.header.slices == []
+    assert no_slice_headers.pixels.shape == (46, 256, 256)
