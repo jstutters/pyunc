@@ -2,7 +2,8 @@
 
 import numpy as np
 from pyunc.conversion import unc_to_nifti
-from fixtures import flair, spine, t13d, pdt2
+from pyunc.header import UNCHeader
+from fixtures import flair, no_info, no_slice_headers, spine, t13d, pdt2
 
 
 def test_2d_conversion(spine):
@@ -47,3 +48,35 @@ def test_split_conversion(pdt2):
 def test_ascii_conversion(flair):
     _ = unc_to_nifti(spine)
 
+
+def test_conversion_without_slice_headers(no_slice_headers, capsys):
+    # calculated from the orientation, position and voxel size in the general header
+    expected_qform = np.array([
+        [-9.74463756e-01, 6.39607568e-02, 2.67371430e-02, 1.15621007e+02],
+        [6.25897764e-02, 9.68381911e-01, -3.37455240e-01, -1.07350387e+02],
+        [1.58262845e-02, 1.09054969e-01, 2.98084020e+00, -6.02220170e+01],
+        [0.00000000e+00, 0.00000000e+00, 0.00000000e+00, 1.00000000e+00]
+    ])
+    nii = unc_to_nifti(no_slice_headers)
+    assert np.allclose(nii.get_qform(), expected_qform, atol=1e-4)
+    assert 'using row x column as the slice direction' in capsys.readouterr()[1]
+
+
+def test_conversion_without_info(no_info, capsys):
+    # axial slices with 1 mm voxels
+    expected_qform = np.array([
+        [-1, 0, 0, 0],
+        [0, 1, 0, -223],
+        [0, 0, 1, 0],
+        [0, 0, 0, 1]
+    ])
+    nii = unc_to_nifti(no_info)
+    assert np.allclose(nii.get_qform(), expected_qform)
+    assert 'No image orientation in header' in capsys.readouterr()[1]
+
+
+def test_conversion_without_geometry(spine):
+    spine.header = UNCHeader('comment=spine', ['history=none', 'date=unknown'])
+    nii = unc_to_nifti(spine)
+    assert nii.shape == (224, 224, 23)
+    assert np.allclose(nii.header.get_zooms(), 1)

@@ -118,7 +118,9 @@ class UNCFile(object):
         f.seek(self.addresses[INFO], os.SEEK_SET)
         info_field = f.read(info_len).decode('ascii', 'replace')
         self.info = [i for i in info_field.split('\0') if i != '']
-        self.header = UNCHeader(self.info[0], self.info[1:self.dimv[0] + 1])
+        # the info field can be empty
+        general_info = self.info[0] if self.info else ''
+        self.header = UNCHeader(general_info, self.info[1:self.dimv[0] + 1])
 
     def _read_pixels(self, f):
         dtypes = {
@@ -141,7 +143,7 @@ class UNCFile(object):
 
     @property
     def num_echoes(self):
-        return len(set([s.dicom.get('Echo Number', 0) for s in self.header.slices]))
+        return len(set([s.dicom.get('Echo Number', 0) for s in self.header.slices])) or 1
 
     @property
     def echo_times(self):

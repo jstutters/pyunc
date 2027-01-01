@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- Read files without an info field or without slice headers.
+- Use default values for the NIFTI conversion if orientation, position or voxel size are not in the
+  header.
+
 ## [0.6.3] - 2020-02-03
 
 ### Fixed

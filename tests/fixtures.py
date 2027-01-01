@@ -2,6 +2,7 @@ import gzip
 import os
 import pytest
 from pyunc import UNCFile
+from pyunc.uncfile import INFO
 
 
 def _read_gzipped_unc(path, tmpdir):
@@ -57,6 +58,21 @@ def spine(tmpdir):
     tgt = str(os.path.join(os.path.dirname(__file__), 'data', 'spine.unc.gz'))
     uf = _read_gzipped_unc(tgt, tmpdir)
     return uf
+
+
+@pytest.fixture
+def no_info(tmpdir):
+    tgt = str(os.path.join(os.path.dirname(__file__), 'data', 'spine.unc.gz'))
+    uf = _read_gzipped_unc(tgt, tmpdir)
+    # cut off the file where the info field starts
+    tmpuf = tmpdir.join('tmp.unc')
+    tmpuf.write_binary(tmpuf.read_binary()[:uf.addresses[INFO]])
+    return UNCFile.from_path(str(tmpuf))
+
+
+@pytest.fixture
+def no_slice_headers():
+    return UNCFile.from_path(os.path.join(os.path.dirname(__file__), 'test.unc'))
 
 
 @pytest.fixture
